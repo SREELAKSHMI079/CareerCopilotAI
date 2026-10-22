@@ -5,7 +5,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
+    api_key=os.getenv("GEMINI_API_KEY"),
+    http_options={
+        "timeout": 30000
+    }
 )
 
 
@@ -37,7 +40,19 @@ Keep the response practical and concise.
             input=prompt
         )
 
-        return response.output_text
+        if response.output_text:
+            return response.output_text
+
+        return (
+            "AI analysis did not return any text. "
+            "Please try the analysis again later."
+        )
 
     except Exception as e:
-        return f"AI analysis temporarily unavailable: {str(e)}"
+        print("Gemini AI error:", str(e))
+
+        return (
+            "AI analysis is temporarily unavailable. "
+            "Your resume skill analysis was completed successfully. "
+            "Please try the AI analysis again later."
+        )

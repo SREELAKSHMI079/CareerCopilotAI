@@ -6,3 +6,29 @@ __pycache__/
 .DS_Store
 uploads/
 rag/qdrant_data/
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Uploaded files and local databases
+uploads/
+*.db
+*.sqlite
+*.sqlite3
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Local RAG vector database
+rag/qdrant_data/
+
+# macOS
+.DS_Store

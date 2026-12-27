@@ -1,25 +1,31 @@
+from threading import Lock
+
 from qdrant_client import QdrantClient
-from sentence_transformers import SentenceTransformer
 
+from rag.embeddings import model
+from rag.vector_store import COLLECTION_NAME, QDRANT_PATH, ensure_index
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
 
 client = QdrantClient(
-    path="rag/qdrant_data"
+    path=QDRANT_PATH
 )
 
-COLLECTION_NAME = "career_knowledge"
+ensure_index(client, model.encode)
+
+# Guidance runs in parallel, but local Qdrant is not built for shared use
+_search_lock = Lock()
 
 
 def search_knowledge(query, top_k=3):
 
-    query_embedding = model.encode(query).tolist()
+    with _search_lock:
+        query_embedding = model.encode(query).tolist()
 
-    results = client.query_points(
-        collection_name=COLLECTION_NAME,
-        query=query_embedding,
-        limit=top_k
-    ).points
+        results = client.query_points(
+            collection_name=COLLECTION_NAME,
+            query=query_embedding,
+            limit=top_k
+        ).points
 
     return results
 

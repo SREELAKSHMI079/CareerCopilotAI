@@ -55,6 +55,28 @@ ROLE_SKILLS = {
         "terraform"
     ],
 
+    "Cloud Engineer": [
+        "aws",
+        "azure",
+        "docker",
+        "kubernetes",
+        "ci/cd",
+        "linux",
+        "git",
+        "terraform"
+    ],
+
+    "DevOps Engineer": [
+        "aws",
+        "azure",
+        "docker",
+        "kubernetes",
+        "ci/cd",
+        "linux",
+        "git",
+        "terraform"
+    ],
+
     "IT Project Manager": [
         "project management",
         "agile",

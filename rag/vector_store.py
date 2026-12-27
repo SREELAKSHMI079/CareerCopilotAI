@@ -1,76 +1,75 @@
-from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
-from sentence_transformers import SentenceTransformer
+"""Builds the local Qdrant index from the career knowledge file.
 
-from chunking import load_document, create_chunks
-
+Rebuild it after editing the knowledge file, with the backend stopped:
+    python -m rag.vector_store
+"""
 import os
 
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams, PointStruct
 
-# Load embedding model
-model = SentenceTransformer("all-MiniLM-L6-v2")
+from rag.chunking import load_document, create_chunks, get_topic
 
 
-# Create local Qdrant database
-client = QdrantClient(path="rag/qdrant_data")
-
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+QDRANT_PATH = os.path.join(BASE_DIR, "qdrant_data")
+DOCUMENT_PATH = os.path.join(BASE_DIR, "documents", "career_skills.txt")
 
 COLLECTION_NAME = "career_knowledge"
 
 
-def create_collection():
+def build_index(client, encode):
+    """Replace the index. Embeds first, so a failure there keeps the old one."""
+    chunks = create_chunks(load_document(DOCUMENT_PATH))
+    embeddings = encode(chunks)
 
-    client.recreate_collection(
-        collection_name=COLLECTION_NAME,
-        vectors_config=VectorParams(
-            size=384,
-            distance=Distance.COSINE
-        )
-    )
-
-
-def add_documents():
-
-    file_path = os.path.join(
-        os.path.dirname(__file__),
-        "documents",
-        "career_skills.txt"
-    )
-
-    text = load_document(file_path)
-
-    chunks = create_chunks(text)
-
-    embeddings = model.encode(chunks)
-
-    points = []
-
-    for index, (chunk, embedding) in enumerate(
-        zip(chunks, embeddings)
-    ):
-
-        point = PointStruct(
+    points = [
+        PointStruct(
             id=index,
             vector=embedding.tolist(),
             payload={
+                "topic": get_topic(chunk),
                 "text": chunk
             }
         )
+        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings))
+    ]
 
-        points.append(point)
+    if client.collection_exists(COLLECTION_NAME):
+        client.delete_collection(COLLECTION_NAME)
 
+    client.create_collection(
+        collection_name=COLLECTION_NAME,
+        vectors_config=VectorParams(
+            size=len(embeddings[0]),
+            distance=Distance.COSINE
+        )
+    )
     client.upsert(
         collection_name=COLLECTION_NAME,
         points=points
     )
 
-    print(f"Added {len(points)} documents to Qdrant.")
+    return len(points)
+
+
+def ensure_index(client, encode):
+    """Build the index only if it is missing or empty."""
+    if (
+        client.collection_exists(COLLECTION_NAME)
+        and client.count(COLLECTION_NAME).count > 0
+    ):
+        return False
+
+    print("[RAG] Knowledge index not found. Building it...")
+    print(f"[RAG] Indexed {build_index(client, encode)} topics.")
+    return True
 
 
 if __name__ == "__main__":
 
-    create_collection()
+    from rag.embeddings import model
 
-    add_documents()
-
-    print("Qdrant setup complete!")
+    client = QdrantClient(path=QDRANT_PATH)
+    print(f"Indexed {build_index(client, model.encode)} topics.")
+    client.close()

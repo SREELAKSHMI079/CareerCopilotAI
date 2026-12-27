@@ -1,4 +1,4 @@
-from retrieve import search_knowledge
+from rag.retrieve import search_knowledge
 from google import genai
 from dotenv import load_dotenv
 
@@ -28,9 +28,7 @@ def generate_answer(query):
         context += "\n\n"
 
     prompt = f"""
-You are CareerCopilotAI, an AI career assistant.
-
-Answer the user's question using the provided career knowledge.
+Answer the user's career question using the provided career knowledge.
 
 User question:
 {query}
@@ -40,13 +38,14 @@ Retrieved career knowledge:
 
 Instructions:
 - Use the retrieved knowledge as your primary source.
+- Start directly with the answer. Do not greet the user or introduce yourself.
 - Give a practical and clear answer.
 - Do not invent information that is not supported by the retrieved knowledge.
 - If the retrieved knowledge is insufficient, say that more information is needed.
 """
 
     response = client.interactions.create(
-        model="gemini-3.8-flash",
+        model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
         input=prompt
     )
 

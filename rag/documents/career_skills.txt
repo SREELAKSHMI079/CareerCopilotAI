@@ -144,3 +144,32 @@ Important concepts include:
 images, containers, Dockerfiles, volumes, networks, environment variables, and Docker Compose.
 
 Containers help make applications more consistent across development, testing, and deployment environments.
+
+
+AZURE
+
+Microsoft Azure is a cloud computing platform providing infrastructure and managed services for building, deploying, and running applications.
+
+Important Azure services include:
+Virtual Machines for compute, Blob Storage for object storage, Azure SQL Database for managed relational databases, Azure Functions for serverless computing, App Service for hosting web applications, and Azure Kubernetes Service (AKS) for running containers.
+
+Important Azure concepts include:
+subscriptions, resource groups, regions, virtual networks, Microsoft Entra ID for identity, role-based access control, cost management, and monitoring with Azure Monitor.
+
+Practical Azure skills include using the Azure portal and Azure CLI, deploying a web application to App Service, storing files in Blob Storage, and restricting access with role-based access control.
+
+A small Azure project is to deploy a simple web API to App Service, store its files in Blob Storage, and view its logs in Azure Monitor.
+
+
+KUBERNETES
+
+Kubernetes, also called K8s, is an open-source platform that automates the deployment, scaling, and management of containerized applications across a cluster of machines.
+
+Important Kubernetes concepts include:
+clusters, nodes, pods, deployments, services, ingress, namespaces, ConfigMaps, Secrets, persistent volumes, health probes, and autoscaling.
+
+Candidates should understand containers and container images before learning Kubernetes.
+
+Practical Kubernetes skills include writing YAML manifests, using kubectl to inspect and debug workloads, performing rolling updates and rollbacks, setting resource requests and limits, and running a local cluster with minikube or kind.
+
+A small Kubernetes project is to run a web application on a local cluster with a deployment and a service, scale it to several replicas, and perform a rolling update.

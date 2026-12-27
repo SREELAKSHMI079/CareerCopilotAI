@@ -1,16 +1,5 @@
-from google import genai
-from dotenv import load_dotenv
-
-import os
-
+from gemini_client import generate_structured
 from schemas import JobDescriptionAnalysis
-
-
-load_dotenv()
-
-client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
-)
 
 
 def analyze_job_description(job_description):
@@ -38,26 +27,4 @@ Important:
 - Return the information according to the requested structure.
 """
 
-    try:
-
-        response = client.interactions.create(
-            model="gemini-3.8-flash",
-            input=prompt,
-            response_format={
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": JobDescriptionAnalysis.model_json_schema()
-            }
-        )
-
-        result = JobDescriptionAnalysis.model_validate_json(
-            response.output_text
-        )
-
-        return result
-
-    except Exception as e:
-
-        return {
-            "error": f"Job description analysis temporarily unavailable: {str(e)}"
-        }
+    return generate_structured(prompt, JobDescriptionAnalysis)

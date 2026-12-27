@@ -5,20 +5,21 @@ def calculate_job_match_score(
     total_preferred
 ):
 
+    # A category the job does not mention must not earn free points
+    earned = 0
+    available = 0
+
     if total_required > 0:
-        required_score = (
-            matched_required / total_required
-        ) * 80
-    else:
-        required_score = 80
+        earned += (matched_required / total_required) * 80
+        available += 80
 
     if total_preferred > 0:
-        preferred_score = (
-            matched_preferred / total_preferred
-        ) * 20
-    else:
-        preferred_score = 20
+        earned += (matched_preferred / total_preferred) * 20
+        available += 20
 
-    final_score = required_score + preferred_score
+    if available == 0:
+        return 0
+
+    final_score = earned / available * 100
 
     return round(final_score, 2)

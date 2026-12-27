@@ -1,17 +1,5 @@
-from google import genai
-from dotenv import load_dotenv
-
-import os
-import time
-
+from gemini_client import generate_structured
 from schemas import ResumeSkillAnalysis
-
-
-load_dotenv()
-
-client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
-)
 
 
 def extract_resume_skills(resume_text):
@@ -42,42 +30,7 @@ Important:
 - Return only the requested structured information.
 """
 
-    for attempt in range(3):
-
-        try:
-
-            response = client.interactions.create(
-                model="gemini-3.8-flash",
-                input=prompt,
-                response_format={
-                    "type": "text",
-                    "mime_type": "application/json",
-                    "schema": ResumeSkillAnalysis.model_json_schema()
-                }
-            )
-
-            result = ResumeSkillAnalysis.model_validate_json(
-                response.output_text
-            )
-
-            return result
-
-        except Exception as e:
-
-            error_message = str(e)
-
-            if "503" in error_message and attempt < 2:
-
-                time.sleep(3)
-
-                continue
-
-            return {
-                "error": (
-                    "Resume skill extraction temporarily unavailable: "
-                    + error_message
-                )
-            }
+    return generate_structured(prompt, ResumeSkillAnalysis)
 
 
 if __name__ == "__main__":

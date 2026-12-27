@@ -1,0 +1,92 @@
+from types import SimpleNamespace
+
+import numpy
+import pytest
+from qdrant_client import QdrantClient
+
+from rag import rag_service, vector_store
+from rag.chunking import create_chunks, get_topic, load_document
+
+
+def topics():
+    return create_chunks(load_document(vector_store.DOCUMENT_PATH))
+
+
+def encode(chunks):
+    return numpy.eye(len(chunks), 32)
+
+
+def result(topic, text, score):
+    return SimpleNamespace(score=score, payload={"topic": topic, "text": text})
+
+
+@pytest.fixture
+def search(monkeypatch):
+    def _set(*results):
+        monkeypatch.setattr(
+            rag_service, "search_knowledge", lambda query, top_k: list(results)
+        )
+    return _set
+
+
+def test_each_topic_is_one_chunk_with_its_heading():
+    names = [get_topic(chunk) for chunk in topics()]
+    assert {"PYTHON", "AWS", "AZURE", "KUBERNETES"} <= set(names)
+    assert len(names) == len(set(names)) == 16
+    assert all(name.isupper() for name in names)
+
+
+def test_exact_topic_is_used_alone(search):
+    search(
+        result("AZURE", "Runs Kubernetes", 0.9),
+        result("KUBERNETES", "Runs containers", 0.3),
+    )
+    found = rag_service.find_evidence("k8s")
+    assert [item.payload["topic"] for item in found] == ["KUBERNETES"]
+
+
+def test_unrelated_and_weak_results_are_dropped(search):
+    search(
+        result("PYTHON", "NumPy and pandas", 0.9),  # never mentions the skill
+        result("AWS", "Includes EC2", 0.1),  # mentions it, but a weak match
+    )
+    assert rag_service.find_evidence("azure") == []
+    assert rag_service.find_evidence("ec2") == []
+
+
+def test_skill_covered_inside_another_topic(search):
+    search(result("AWS", "Includes EC2", 0.5))
+    assert len(rag_service.find_evidence("ec2")) == 1
+
+
+def test_no_evidence_gives_general_guidance_without_context(search, gemini):
+    search(result("PYTHON", "NumPy and pandas", 0.9))
+    guidance = rag_service.get_skill_guidance("figma")
+    assert guidance == {"text": "AI text", "sources": []}
+    assert "NumPy" not in gemini.calls[0]["input"]
+
+
+def test_index_is_built_only_when_missing():
+    client = QdrantClient(":memory:")
+    assert vector_store.ensure_index(client, encode) is True
+    assert client.count(vector_store.COLLECTION_NAME).count == 16
+    assert vector_store.ensure_index(client, encode) is False
+
+
+def test_empty_index_is_rebuilt():
+    client = QdrantClient(":memory:")
+    vector_store.build_index(client, encode)
+    client.delete(vector_store.COLLECTION_NAME, points_selector=list(range(16)))
+    assert vector_store.ensure_index(client, encode) is True
+
+
+def test_failed_rebuild_keeps_the_old_index():
+    client = QdrantClient(":memory:")
+    vector_store.build_index(client, encode)
+
+    def broken(chunks):
+        raise RuntimeError("model failed")
+
+    with pytest.raises(RuntimeError):
+        vector_store.build_index(client, broken)
+    assert client.count(vector_store.COLLECTION_NAME).count == 16

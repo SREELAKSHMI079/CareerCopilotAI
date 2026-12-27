@@ -11,16 +11,12 @@ import {
   Loader2,
   X,
 } from "lucide-react";
-import api from "../services/api";
+import api, { fetchResumes, getErrorMessage } from "../services/api";
+import type { Resume } from "../services/api";
 
 interface User {
   full_name: string;
   email: string;
-}
-
-interface Resume {
-  id: number;
-  filename: string;
 }
 
 function Dashboard() {
@@ -28,7 +24,8 @@ function Dashboard() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
-  const [resume, setResume] = useState<Resume | null>(null);
+  const [resumes, setResumes] = useState<Resume[]>([]);
+  const resume = resumes[0];
 
   const [loadingUser, setLoadingUser] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -58,11 +55,12 @@ function Dashboard() {
         });
 
         setUser(response.data);
+        setResumes(await fetchResumes());
       } catch (error) {
-        console.error("Failed to fetch user:", error);
-
-        localStorage.removeItem("access_token");
-        navigate("/login");
+        // api.ts already returns the user to sign-in when the session is invalid
+        setError(
+          getErrorMessage(error, "Unable to load your dashboard.")
+        );
       } finally {
         setLoadingUser(false);
       }
@@ -103,21 +101,25 @@ function Dashboard() {
         }
       );
 
-      console.log("Resume upload response:", response.data);
-
-      setResume({
-        id: response.data.resume_id,
-        filename: response.data.filename,
-      });
+      setResumes((current) => [
+        {
+          id: response.data.resume_id,
+          filename: response.data.filename,
+          uploaded_at: new Date().toISOString(),
+        },
+        ...current,
+      ]);
 
       setSuccess("Resume uploaded successfully.");
 
-    } catch (error: any) {
+    } catch (error) {
       console.error("Resume upload failed:", error);
 
       setError(
-        error.response?.data?.detail ||
+        getErrorMessage(
+          error,
           "Unable to upload your resume. Please try again."
+        )
       );
     } finally {
       setUploading(false);
@@ -251,7 +253,7 @@ function Dashboard() {
             </div>
 
             <p className="text-2xl font-bold text-slate-900">
-              {resume ? "1" : "0"}
+              {resumes.length}
             </p>
 
             <p className="text-sm text-slate-500 mt-1">
@@ -363,101 +365,99 @@ function Dashboard() {
 
             </div>
 
-            {!resume ? (
+            <div
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition ${
+                dragging
+                  ? "border-indigo-500 bg-indigo-50"
+                  : "border-slate-300 hover:border-indigo-400 hover:bg-slate-50"
+              }`}
+            >
 
-              <div
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition ${
-                  dragging
-                    ? "border-indigo-500 bg-indigo-50"
-                    : "border-slate-300 hover:border-indigo-400 hover:bg-slate-50"
-                }`}
-              >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf"
+                onChange={handleFileSelect}
+                className="hidden"
+              />
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/pdf"
-                  onChange={handleFileSelect}
-                  className="hidden"
-                />
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 flex items-center justify-center mb-4">
+                {uploading ? (
+                  <Loader2 className="w-7 h-7 text-indigo-600 animate-spin" />
+                ) : (
+                  <Upload className="w-7 h-7 text-indigo-600" />
+                )}
+              </div>
 
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 flex items-center justify-center mb-4">
-                  {uploading ? (
-                    <Loader2 className="w-7 h-7 text-indigo-600 animate-spin" />
-                  ) : (
-                    <Upload className="w-7 h-7 text-indigo-600" />
-                  )}
-                </div>
+              <h4 className="font-semibold text-slate-800">
+                {uploading
+                  ? "Uploading your resume..."
+                  : "Upload your resume"}
+              </h4>
 
-                <h4 className="font-semibold text-slate-800">
-                  {uploading
-                    ? "Uploading your resume..."
-                    : "Upload your resume"}
+              <p className="text-sm text-slate-500 mt-2">
+                Drag and drop your PDF here or click to browse
+              </p>
+
+              <p className="text-xs text-slate-400 mt-3">
+                PDF files only
+              </p>
+
+            </div>
+
+            {resumes.length > 0 && (
+              <div className="mt-6">
+                <h4 className="text-sm font-semibold text-slate-900 mb-3">
+                  Your resumes
                 </h4>
 
-                <p className="text-sm text-slate-500 mt-2">
-                  Drag and drop your PDF here or click to browse
-                </p>
+                <ul className="space-y-3">
+                  {resumes.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-4 border border-slate-200 rounded-2xl p-4"
+                    >
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="w-11 h-11 shrink-0 rounded-xl bg-indigo-50 flex items-center justify-center">
+                          <FileText className="w-5 h-5 text-indigo-600" />
+                        </div>
 
-                <p className="text-xs text-slate-400 mt-3">
-                  PDF files only
-                </p>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 break-words">
+                            {item.filename}
+                          </p>
 
-              </div>
-
-            ) : (
-
-              <div className="border border-slate-200 rounded-2xl p-5">
-
-                <div className="flex items-center justify-between">
-
-                  <div className="flex items-center gap-4">
-
-                    <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center">
-                      <FileText className="w-6 h-6 text-indigo-600" />
-                    </div>
-
-                    <div>
-                      <p className="font-semibold text-slate-900">
-                        {resume.filename}
-                      </p>
-
-                      <div className="flex items-center gap-2 mt-1">
-
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-
-                        <span className="text-xs text-emerald-600">
-                          Uploaded successfully
-                        </span>
-
+                          {item.uploaded_at && (
+                            <p className="text-xs text-slate-500 mt-1">
+                              Uploaded{" "}
+                              {new Date(item.uploaded_at).toLocaleString()}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                  </div>
-
-                  <button
-                    onClick={() =>
-                      navigate(`/resume-analysis/${resume.id}`)
-                    }
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl
-                               bg-indigo-600 text-white text-sm font-medium
-                               hover:bg-indigo-700 transition"
-                  >
-                    Analyze
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-
-                </div>
-
+                      <button
+                        onClick={() =>
+                          navigate(`/resume-analysis/${item.id}`)
+                        }
+                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl
+                                   bg-indigo-600 text-white text-sm font-medium
+                                   hover:bg-indigo-700 transition"
+                      >
+                        Analyze
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </div>
-
             )}
 
           </div>

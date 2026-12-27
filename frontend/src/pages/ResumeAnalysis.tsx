@@ -11,7 +11,7 @@ import {
   Target,
   TrendingUp,
 } from "lucide-react";
-import api from "../services/api";
+import api, { describeSources, getErrorMessage } from "../services/api";
 
 interface AnalysisResult {
   resume_id: number;
@@ -22,9 +22,21 @@ interface AnalysisResult {
   found_skills: string[];
   missing_skills: string[];
   recommendations: string[];
-  ai_analysis: string;
+  ai_analysis: string | null;
+  ai_error: string | null;
   rag_guidance: Record<string, string>;
+  guidance_sources: Record<string, string[]>;
+  guidance_errors: Record<string, string>;
 }
+
+const cleanMarkdown = (text: string) =>
+  text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .replace(/\*(.*?)\*/g, "$1")
+    .replace(/^---+$/gm, "")
+    .trim();
 
 const ROLES = [
   "Software Developer",
@@ -96,15 +108,15 @@ function ResumeAnalysis() {
         }
       );
 
-      console.log("Resume analysis:", response.data);
-
       setResult(response.data);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Resume analysis failed:", error);
 
       setError(
-        error.response?.data?.detail ||
+        getErrorMessage(
+          error,
           "Unable to analyze the resume. Please try again."
+        )
       );
     } finally {
       setLoading(false);
@@ -503,9 +515,15 @@ function ResumeAnalysis() {
 
               <div className="p-6">
 
-                <div className="whitespace-pre-wrap text-sm text-slate-600 leading-7">
-                  {result.ai_analysis}
-                </div>
+                {result.ai_analysis ? (
+                  <div className="whitespace-pre-wrap text-sm text-slate-600 leading-7">
+                    {cleanMarkdown(result.ai_analysis)}
+                  </div>
+                ) : (
+                  <p role="alert" className="text-sm text-red-600">
+                    AI analysis failed. {result.ai_error}
+                  </p>
+                )}
 
               </div>
 
@@ -527,7 +545,7 @@ function ResumeAnalysis() {
                     </h3>
 
                     <p className="text-sm text-slate-500">
-                      Recommendations retrieved from your career knowledge base
+                      How to start on the skills you are missing
                     </p>
                   </div>
 
@@ -553,14 +571,12 @@ function ResumeAnalysis() {
                         </div>
 
                         <div className="text-sm text-slate-600 leading-6 whitespace-pre-line">
-                            {guidance
-                                .replace(/^#{1,6}\s+/gm, "")
-                                .replace(/\*\*(.*?)\*\*/g, "$1")
-                                .replace(/\*(.*?)\*/g, "$1")
-                                .replace(/^\s*[-*]\s+/gm, "• ")
-                                .replace(/^---+$/gm, "")
-                                .trim()}
+                            {cleanMarkdown(guidance)}
                         </div>
+
+                        <p className="mt-4 text-xs text-slate-500">
+                          {describeSources(result.guidance_sources[skill])}
+                        </p>
 
                       </div>
                     )
@@ -569,6 +585,14 @@ function ResumeAnalysis() {
                 </div>
 
               </div>
+            )}
+
+            {Object.keys(result.guidance_errors).length > 0 && (
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+                Learning guidance failed for{" "}
+                {Object.keys(result.guidance_errors).join(", ")}.{" "}
+                {Object.values(result.guidance_errors)[0]}
+              </p>
             )}
 
             {/* Recommendations */}

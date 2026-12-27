@@ -7,17 +7,23 @@ def load_document(file_path):
 
 
 def create_chunks(text):
-    sections = text.split("\n\n")
+    """Return one chunk per topic, so facts stay with their heading.
 
+    Topics are separated by two blank lines, and the first line is the name.
+    """
     chunks = []
 
-    for section in sections:
+    for section in text.split("\n\n\n"):
         section = section.strip()
 
         if section:
             chunks.append(section)
 
     return chunks
+
+
+def get_topic(chunk):
+    return chunk.split("\n", 1)[0].strip()
 
 
 if __name__ == "__main__":

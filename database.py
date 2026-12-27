@@ -26,3 +26,12 @@ SessionLocal = sessionmaker(
 )
 
 Base = declarative_base()
+
+
+def get_db():
+    """Provide one session per request and always close it."""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

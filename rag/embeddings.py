@@ -1,5 +1,5 @@
 from sentence_transformers import SentenceTransformer
-from chunking import load_document, create_chunks
+from rag.chunking import load_document, create_chunks
 import os
 
 

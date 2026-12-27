@@ -103,7 +103,7 @@ Career Knowledge
       ↓
 Chunking
       ↓
-Sentence Transformers
+MiniLM model (ONNX Runtime)
       ↓
 Embeddings
       ↓
@@ -124,7 +124,7 @@ Career Guidance
 | Database            | PostgreSQL (SQLite for local use), SQLAlchemy |
 | Authentication      | JWT, OAuth2, Passlib, bcrypt  |
 | AI                  | Google Gemini                 |
-| RAG                 | Sentence Transformers, Qdrant |
+| RAG                 | ONNX Runtime, Qdrant          |
 | Embeddings          | `all-MiniLM-L6-v2`            |
 | Document Processing | PyPDF                         |
 | Development         | Git, GitHub, Uvicorn          |
@@ -251,7 +251,9 @@ Fill in `SECRET_KEY` and `GEMINI_API_KEY` in `.env`. The example uses a local SQ
 venv/bin/uvicorn main:app --reload
 ```
 
-The first start downloads the embedding model (about 90 MB) and builds the Qdrant index. The API runs at http://127.0.0.1:8000.
+The first guidance request downloads the embedding model (about 90 MB) and builds the Qdrant index if they are missing. To do this in advance, run `venv/bin/python -m rag.vector_store`.
+
+The API runs at http://127.0.0.1:8000.
 
 **3. Start the frontend** (in a second terminal)
 
@@ -291,15 +293,16 @@ The backend and frontend are deployed separately. All settings are listed in `.e
 | Setting | Value |
 |---|---|
 | Python | 3.11 |
-| Build command | `pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu` |
+| Build command | `pip install -r requirements.txt && python -m rag.vector_store` |
 | Start command | `uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1` |
 | Health check path | `/docs` |
 | Required variables | `SECRET_KEY`, `DATABASE_URL`, `GEMINI_API_KEY`, `CORS_ORIGINS` |
 
 - **Use one worker and one instance.** The embedded Qdrant index can only be opened by one process.
-- **The extra index URL** installs the CPU build of PyTorch, which avoids large GPU packages.
+- **The build downloads the embedding model and creates the Qdrant index,** so the running app only opens them. If that step is skipped, both happen on the first guidance request.
+- **Memory:** the model and index load on the first guidance request, not at startup, to fit hosts with 512 MB.
 - **Missing tables are created on the first start.** Existing tables and data are not changed.
-- **The Qdrant index is built automatically** if it is missing, so it does not need a persistent disk.
+- **No persistent disk is needed** for the model or index.
 - **Uploaded PDF files** are stored in `uploads/` and are lost on hosts without a persistent disk. Analysis still works, because the extracted text is in the database.
 
 ### Frontend

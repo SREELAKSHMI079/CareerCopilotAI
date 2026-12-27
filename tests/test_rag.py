@@ -1,10 +1,14 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy
 import pytest
 from qdrant_client import QdrantClient
 
-from rag import rag_service, vector_store
+from rag import embeddings, rag_service, vector_store
 from rag.chunking import create_chunks, get_topic, load_document
 
 
@@ -90,3 +94,52 @@ def test_failed_rebuild_keeps_the_old_index():
     with pytest.raises(RuntimeError):
         vector_store.build_index(client, broken)
     assert client.count(vector_store.COLLECTION_NAME).count == 16
+
+
+def run_app_code(code):
+    """Run code in a new process, with the real RAG modules instead of stubs."""
+    return subprocess.run(
+        [sys.executable, "-B", "-c", code],
+        cwd=Path(__file__).resolve().parent.parent,
+        env={**os.environ, "DATABASE_URL": "sqlite://"},
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_startup_does_not_load_embedding_or_index_libraries():
+    """These use most of the memory, so they must wait for the first search."""
+    result = run_app_code(
+        "import sys, main\n"
+        "heavy = {'torch', 'transformers', 'sentence_transformers',"
+        " 'onnxruntime', 'tokenizers', 'qdrant_client'}\n"
+        "print('loaded:', sorted(heavy & set(sys.modules)))"
+    )
+    assert "loaded: []" in result.stdout, result.stderr
+
+
+def test_failed_index_build_releases_the_index_for_a_retry(tmp_path):
+    result = run_app_code(
+        "from rag import retrieve\n"
+        f"retrieve.QDRANT_PATH = {str(tmp_path / 'index')!r}\n"
+        "def broken(texts): raise RuntimeError('download failed')\n"
+        "retrieve.encode = broken\n"
+        "for _ in range(2):\n"
+        "    try: retrieve.search_knowledge('docker')\n"
+        "    except RuntimeError as error: print(error)\n"
+    )
+    assert result.stdout.count("download failed") == 2, result.stderr
+
+
+@pytest.mark.skipif(
+    not os.path.exists(os.path.join(embeddings.MODEL_DIR, "onnx", "model.onnx")),
+    reason="run python -m rag.vector_store to download the model",
+)
+def test_real_embeddings_rank_the_right_topic_first():
+    vectors = embeddings.encode(topics())
+    assert vectors.shape == (16, 384)
+    assert numpy.allclose(numpy.linalg.norm(vectors, axis=1), 1)
+    names = [get_topic(chunk) for chunk in topics()]
+    for skill in ("azure", "kubernetes", "docker"):
+        best = numpy.argmax(vectors @ embeddings.encode([skill])[0])
+        assert names[best] == skill.upper()

@@ -1,12 +1,10 @@
 """Builds the local Qdrant index from the career knowledge file.
 
-Rebuild it after editing the knowledge file, with the backend stopped:
+Run this when deploying, and after editing the knowledge file (with the
+backend stopped). It also downloads the embedding model if needed:
     python -m rag.vector_store
 """
 import os
-
-from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
 
 from rag.chunking import load_document, create_chunks, get_topic
 
@@ -20,6 +18,8 @@ COLLECTION_NAME = "career_knowledge"
 
 def build_index(client, encode):
     """Replace the index. Embeds first, so a failure there keeps the old one."""
+    from qdrant_client.models import Distance, VectorParams, PointStruct
+
     chunks = create_chunks(load_document(DOCUMENT_PATH))
     embeddings = encode(chunks)
 
@@ -68,8 +68,9 @@ def ensure_index(client, encode):
 
 if __name__ == "__main__":
 
-    from rag.embeddings import model
+    from qdrant_client import QdrantClient
+    from rag.embeddings import encode
 
     client = QdrantClient(path=QDRANT_PATH)
-    print(f"Indexed {build_index(client, model.encode)} topics.")
+    print(f"Indexed {build_index(client, encode)} topics.")
     client.close()

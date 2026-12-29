@@ -27,8 +27,9 @@ uploads/
 frontend/node_modules/
 frontend/dist/
 
-# Local RAG vector database
+# Local RAG vector database and downloaded embedding model
 rag/qdrant_data/
+rag/models/
 
 # macOS
 .DS_Store

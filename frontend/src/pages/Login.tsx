@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import api from "../services/api";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import api, { getErrorMessage } from "../services/api";
 
 function Login() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const sessionExpired = searchParams.has("expired");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,37 +24,26 @@ function Login() {
       formData.append("username", email);
       formData.append("password", password);
 
-      console.log("Sending login request...");
-
       const response = await api.post("/login", formData, {
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
         },
       });
 
-      console.log("Backend response:", response);
-      console.log("Backend data:", response.data);
-
       const token = response.data.access_token;
 
       if (!token) {
-        console.error("No access token received!");
         setError("Login succeeded but no access token was returned.");
         return;
       }
 
       localStorage.setItem("access_token", token);
 
-      console.log("Token saved!");
-      console.log("Going to dashboard...");
-
       navigate("/dashboard");
 
     } catch (error) {
-      console.error("LOGIN REQUEST FAILED:", error);
-
       setError(
-        "Login request failed. Check the browser console for details."
+        getErrorMessage(error, "Unable to sign in. Please try again.")
       );
     } finally {
       setLoading(false);
@@ -129,6 +120,14 @@ function Login() {
                            focus:ring-2 focus:ring-indigo-100"
               />
             </div>
+
+            {sessionExpired && !error && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                <p className="text-sm text-amber-700">
+                  Your session has expired. Please sign in again.
+                </p>
+              </div>
+            )}
 
             {error && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">

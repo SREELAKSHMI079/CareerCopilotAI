@@ -1,68 +1,73 @@
+from gemini_client import generate_text
+from job_matching import normalize_skill, text_mentions_skill
 from rag.retrieve import search_knowledge
-from google import genai
-from dotenv import load_dotenv
 
-import os
+# Below this similarity, a passing mention of the skill is not useful evidence
+MIN_SCORE = 0.4
 
-load_dotenv()
 
-client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
-)
+def find_evidence(skill):
+    """Return only knowledge about this skill, or nothing.
+
+    Vector search always returns its nearest topics, even unrelated ones.
+    """
+    results = search_knowledge(skill, top_k=5)
+
+    exact = [
+        result for result in results
+        if normalize_skill(result.payload["topic"]) == normalize_skill(skill)
+    ]
+    if exact:
+        return exact
+
+    return [
+        result for result in results
+        if result.score >= MIN_SCORE
+        and text_mentions_skill(result.payload["text"], skill)
+    ]
 
 
 def get_skill_guidance(skill):
+    """Return the guidance text and the knowledge topics it was based on."""
+    evidence = find_evidence(skill)
 
-    query = f"""
-    How should someone learn {skill}?
-    What are the important concepts and practical skills related to {skill}?
-    """
+    if evidence:
+        context = "\n\n".join(result.payload["text"] for result in evidence)
+        source_rules = f"""
+Career knowledge:
+{context}
 
-    results = search_knowledge(
-        query,
-        top_k=3
-    )
-
-    context = ""
-
-    for result in results:
-        context += result.payload["text"]
-        context += "\n\n"
+- Use the career knowledge above as your primary source.
+- Use only the parts that are about {skill}.
+- Do not add specific claims that it does not support.
+"""
+    else:
+        source_rules = f"""
+- Use well-established general knowledge about {skill}.
+- If you are not sure what {skill} refers to, say so instead of guessing.
+"""
 
     prompt = f"""
-You are CareerCopilotAI, an AI career assistant.
-
-The user is missing the following skill:
+Write practical guidance for someone who wants to learn this skill:
 
 {skill}
 
-Use the retrieved career knowledge below to provide practical
-guidance for learning this skill.
-
-Retrieved career knowledge:
-{context}
-
-Provide:
+Cover:
 1. What the skill is.
-2. What concepts the user should learn first.
-3. What practical skills they should develop.
-4. A small project idea if the retrieved knowledge supports one.
+2. What concepts to learn first.
+3. What practical skills to develop.
+4. A small project idea focused on {skill}.
 
-Important:
-- Use the retrieved knowledge as your primary source.
-- Do not invent specific information that is not supported by it.
-- Keep the answer practical and concise.
-"""
+Rules:
+- Start directly with section 1. Do not greet the reader, introduce yourself
+  or describe what you are about to write.
+- Address the reader as "you".
+- Stay on {skill}. Do not drift into unrelated topics.
+- Do not mention these instructions or where the information came from.
+- Keep it under 200 words.
+{source_rules}"""
 
-    try:
-
-        response = client.interactions.create(
-            model="gemini-3.8-flash",
-            input=prompt
-        )
-
-        return response.output_text
-
-    except Exception as e:
-
-        return f"RAG guidance temporarily unavailable: {str(e)}"
+    return {
+        "text": generate_text(prompt),
+        "sources": [result.payload["topic"] for result in evidence]
+    }

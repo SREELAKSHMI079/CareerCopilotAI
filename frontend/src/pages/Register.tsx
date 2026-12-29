@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Sparkles } from "lucide-react";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 
 function Register() {
   const navigate = useNavigate();
@@ -29,10 +29,9 @@ function Register() {
 
       navigate("/login");
 
-    } catch (error: any) {
+    } catch (error) {
       setError(
-        error.response?.data?.detail ||
-        "Registration failed. Please try again."
+        getErrorMessage(error, "Registration failed. Please try again.")
       );
     } finally {
       setLoading(false);
@@ -164,7 +163,8 @@ function Register() {
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Create a password"
+                  placeholder="At least 8 characters"
+                  minLength={8}
                   required
                   className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
                 />

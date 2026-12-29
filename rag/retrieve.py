@@ -1,27 +1,39 @@
-from qdrant_client import QdrantClient
-from sentence_transformers import SentenceTransformer
+from functools import lru_cache
+from threading import Lock
+
+from rag.embeddings import encode
+from rag.vector_store import COLLECTION_NAME, QDRANT_PATH, ensure_index
+
+# Guidance runs in parallel, but local Qdrant is not built for shared use.
+# The lock also makes sure the model and index are only loaded once.
+_search_lock = Lock()
 
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
+@lru_cache(maxsize=1)
+def get_client():
+    """Open the index on first use, building it only if it is missing."""
+    from qdrant_client import QdrantClient
 
-client = QdrantClient(
-    path="rag/qdrant_data"
-)
-
-COLLECTION_NAME = "career_knowledge"
+    client = QdrantClient(path=QDRANT_PATH)
+    try:
+        ensure_index(client, encode)
+    except Exception:
+        # Release the index files so the next request can try again
+        client.close()
+        raise
+    return client
 
 
 def search_knowledge(query, top_k=3):
 
-    query_embedding = model.encode(query).tolist()
+    with _search_lock:
+        client = get_client()
 
-    results = client.query_points(
-        collection_name=COLLECTION_NAME,
-        query=query_embedding,
-        limit=top_k
-    ).points
-
-    return results
+        return client.query_points(
+            collection_name=COLLECTION_NAME,
+            query=encode([query])[0].tolist(),
+            limit=top_k
+        ).points
 
 
 if __name__ == "__main__":

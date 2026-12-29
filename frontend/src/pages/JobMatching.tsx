@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   BriefcaseBusiness,
@@ -12,7 +12,12 @@ import {
   Loader2,
   FileText,
 } from "lucide-react";
-import api from "../services/api";
+import api, {
+  describeSources,
+  fetchResumes,
+  getErrorMessage,
+} from "../services/api";
+import type { Resume } from "../services/api";
 
 interface JobMatchResult {
   resume_id: number;
@@ -26,6 +31,8 @@ interface JobMatchResult {
   matched_preferred_skills: string[];
   missing_preferred_skills: string[];
   rag_guidance: Record<string, string>;
+  guidance_sources: Record<string, string[]>;
+  guidance_errors: Record<string, string>;
 }
 
 function JobMatching() {
@@ -35,6 +42,7 @@ function JobMatching() {
   const [resumeId, setResumeId] = useState(
     searchParams.get("resume_id") || ""
   );
+  const [resumes, setResumes] = useState<Resume[] | null>(null);
   const [jobDescription, setJobDescription] = useState("");
   const [result, setResult] = useState<JobMatchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -43,7 +51,22 @@ function JobMatching() {
   useEffect(() => {
     if (!localStorage.getItem("access_token")) {
       navigate("/login");
+      return;
     }
+
+    fetchResumes()
+      .then((items) => {
+        setResumes(items);
+        // Keep the resume from the link if it exists, otherwise use the newest
+        setResumeId((current) =>
+          items.some((item) => String(item.id) === current)
+            ? current
+            : String(items[0]?.id ?? "")
+        );
+      })
+      .catch((err) =>
+        setError(getErrorMessage(err, "Unable to load your resumes."))
+      );
   }, [navigate]);
 
   const analyzeJob = async (event: React.FormEvent) => {
@@ -53,7 +76,7 @@ function JobMatching() {
     setResult(null);
 
     if (!resumeId || Number(resumeId) <= 0) {
-      setError("Please enter a valid resume ID.");
+      setError("Please choose a resume.");
       return;
     }
 
@@ -88,12 +111,11 @@ function JobMatching() {
       );
 
       setResult(response.data);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Job matching failed:", err);
 
       setError(
-        err.response?.data?.detail ||
-          "Job matching failed. Please try again."
+        getErrorMessage(err, "Job matching failed. Please try again.")
       );
     } finally {
       setLoading(false);
@@ -219,23 +241,40 @@ function JobMatching() {
               htmlFor="resumeId"
               className="block text-sm font-medium text-slate-700 mb-2"
             >
-              Resume ID
+              Resume
             </label>
 
-            <input
+            <select
               id="resumeId"
-              type="number"
-              min="1"
               required
+              disabled={!resumes?.length}
               value={resumeId}
               onChange={(event) => setResumeId(event.target.value)}
-              placeholder="Enter the ID returned after resume upload"
-              className="w-full sm:max-w-xs px-4 py-3 rounded-xl border border-slate-300 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            />
+              className="w-full sm:max-w-md px-4 py-3 rounded-xl border border-slate-300 bg-white outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            >
+              {!resumes?.length && (
+                <option value="">
+                  {resumes ? "No resumes yet" : "Loading resumes..."}
+                </option>
+              )}
 
-            <p className="text-xs text-slate-400 mt-2">
-              Use the resume ID returned by your upload endpoint.
-            </p>
+              {resumes?.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.filename}
+                  {item.uploaded_at &&
+                    ` (${new Date(item.uploaded_at).toLocaleString()})`}
+                </option>
+              ))}
+            </select>
+
+            {resumes?.length === 0 && (
+              <p className="text-sm text-slate-500 mt-2">
+                <Link to="/dashboard" className="font-medium text-indigo-600">
+                  Upload a resume
+                </Link>{" "}
+                before matching a job.
+              </p>
+            )}
           </div>
 
           <div className="mb-5">
@@ -282,7 +321,7 @@ function JobMatching() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !resumeId}
             className="w-full sm:w-auto px-6 py-3 rounded-xl bg-indigo-600 text-white font-medium flex items-center justify-center gap-2 hover:bg-indigo-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? (
@@ -529,6 +568,14 @@ function JobMatching() {
               />
             </section>
 
+            {Object.keys(result.guidance_errors).length > 0 && (
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+                Learning guidance failed for{" "}
+                {Object.keys(result.guidance_errors).join(", ")}.{" "}
+                {Object.values(result.guidance_errors)[0]}
+              </p>
+            )}
+
             {/* RAG guidance */}
             {Object.keys(result.rag_guidance || {}).length > 0 && (
               <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -566,6 +613,10 @@ function JobMatching() {
                             .replace(/^\s*[-*]\s+/gm, "• ")
                             .replace(/^---+$/gm, "")
                             .trim()}
+                        </p>
+
+                        <p className="mt-4 text-xs text-slate-500">
+                          {describeSources(result.guidance_sources[skill])}
                         </p>
                       </div>
                     )
